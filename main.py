@@ -94,3 +94,108 @@ async def handle_message(client, event):
 
         # شروع یک دور تازه؛ حتی اگر قبلاً در حال انتخاب بوده باشد.
         if is_fortune_request(text):
+            user_sessions[user_id] = {"step": "card"}
+            await reply(
+                event,
+                "🔮✨ به تالار رازهای الهام خوش اومدی!\n\n"
+                "اولین انتخاب: یکی از ۲۴ کارت اسرارآمیز رو با حس خودت انتخاب کن.\n\n"
+                + numbered_list(CARDS)
+                + "\n\nفقط شماره‌ی کارت رو بفرست."
+            )
+            return
+
+        session = user_sessions.get(user_id)
+        if not session:
+            if text.lower() in ("سلام", "شروع", "/start", "salam", "hello"):
+                await reply(
+                    event,
+                    "🌙 سلام به دنیای فال‌های الهام خوش اومدی!\n\n"
+                    "هر وقت آماده بودی فقط بنویس «فال» تا آیین انتخاب کارت، رنگ و قلب شروع بشه. 🔮"
+                )
+            return
+
+        number = extract_number(text)
+        step = session.get("step")
+
+        if step == "card":
+            if number is None or not 1 <= number <= len(CARDS):
+                await reply(event, "🌟 لطفاً فقط یک شماره از ۱ تا ۲۴ برای انتخاب کارت بفرست.")
+                return
+            session["card_number"] = number
+            session["card"] = CARDS[number - 1]
+            session["step"] = "color"
+            await reply(
+                event,
+                f"🃏 کارت «{session['card']}» انتخاب شد.\n\n"
+                "حالا از میان ۱۲ رنگ رازآلود، رنگی رو انتخاب کن که بیشتر به دلت می‌شینه:\n\n"
+                + numbered_list(COLORS)
+                + "\n\nفقط شماره‌ی رنگ رو بفرست."
+            )
+            return
+
+        if step == "color":
+            if number is None or not 1 <= number <= len(COLORS):
+                await reply(event, "🎨 لطفاً فقط یک شماره از ۱ تا ۱۲ برای انتخاب رنگ بفرست.")
+                return
+            session["color_number"] = number
+            session["color"] = COLORS[number - 1]
+            session["step"] = "heart_wait"
+            await reply(
+                event,
+                f"🎨 رنگ «{session['color']}» انتخاب شد.\n\n"
+                "حالا ۱۰ ثانیه به خواسته‌ای که در دلت داری فکر کن...\n"
+                "نفس عمیقی بکش و ذهنت رو از شلوغی‌ها دور کن. ✨\n"
+                "بذار این چند لحظه، فرصتی برای تمرکز و حال خوبت باشه..."
+            )
+            await asyncio.sleep(10)
+
+            # اگر کاربر در این فاصله دور تازه‌ای را شروع کرده باشد، این پیام را نفرست.
+            current = user_sessions.get(user_id)
+            if current is not session or current.get("step") != "heart_wait":
+                return
+
+            session["step"] = "heart"
+            await reply(
+                event,
+                "💗 حالا با حس قلبت یکی از شش قلب رو انتخاب کن:\n\n"
+                + numbered_list(HEARTS)
+                + "\n\nفقط شماره‌ی قلب رو بفرست."
+            )
+            return
+
+        if step == "heart_wait":
+            await reply(event, "⏳ هنوز چند لحظه برای تمرکزت وقت داریم؛ بعد از پیام قلب‌ها، شماره‌ی قلبت رو انتخاب کن. 💗")
+            return
+
+        if step == "heart":
+            if number is None or not 1 <= number <= len(HEARTS):
+                await reply(event, "💗 لطفاً فقط یک شماره از ۱ تا ۶ برای انتخاب قلب بفرست.")
+                return
+
+            session["heart_number"] = number
+            session["heart"] = HEARTS[number - 1]
+
+            # پاک‌کردن مرحله قبل تا درخواست بعدی، فال تازه‌ای شروع کند.
+            user_sessions.pop(user_id, None)
+
+            fortune = get_fortune(user_id)
+            result = (
+                "✨🔮 فال تو آماده‌ست 🔮✨\n\n"
+                f"🃏 کارت انتخابی: {session['card']}\n"
+                f"🎨 رنگ انتخابی: {session['color']}\n"
+                f"💗 قلب انتخابی: {session['heart']}\n\n"
+                "━━━━━━━━━━━━━━\n\n"
+                f"{fortune}\n\n"
+                "━━━━━━━━━━━━━━\n"
+                "🌙 هر وقت خواستی یک تجربه‌ی تازه داشته باشی، دوباره بنویس «فال»."
+            )
+            await reply(event, result)
+            return
+
+    except Exception:
+        log.exception("خطا در پردازش پیام فالگیر")
+
+
+if __name__ == "__main__":
+    log.info("ربات فالگیر آماده است؛ تعداد فال‌های بانک: %s", get_fortune_count())
+    bot.run()
